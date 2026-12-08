@@ -1,0 +1,78 @@
+name: Post-process fork build
+
+# Builds the fork with the post-process command hook, runs the hook's unit
+# tests, and uploads an ad-hoc signed Release app as a workflow artifact.
+
+on:
+  push:
+    branches: [post-process-command]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository (with submodules)
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: brew install cmake libomp rust
+
+      - name: Prepare native libraries
+        run: |
+          set -euo pipefail
+          cmake -G Xcode -B libwhisper/build -S libwhisper
+          mkdir -p build
+          CARGO_PROFILE_RELEASE_LTO=true \
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+          CARGO_PROFILE_RELEASE_STRIP=symbols \
+          CARGO_PROFILE_RELEASE_PANIC=abort \
+          cargo build -p autocorrect-swift --release --target aarch64-apple-darwin --manifest-path=libautocorrect/Cargo.toml
+          cp ./libautocorrect/target/aarch64-apple-darwin/release/libautocorrect_swift.dylib ./build/libautocorrect_swift.dylib
+          install_name_tool -id "@rpath/libautocorrect_swift.dylib" ./build/libautocorrect_swift.dylib
+          codesign --force --sign - ./build/libautocorrect_swift.dylib
+          cp /opt/homebrew/opt/libomp/lib/libomp.dylib ./build/libomp.dylib
+          install_name_tool -id "@rpath/libomp.dylib" ./build/libomp.dylib
+          codesign --force --sign - ./build/libomp.dylib
+
+      - name: Test the post-process hook
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -scheme OpenSuperWhisper \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath build \
+            -skipPackagePluginValidation -skipMacroValidation \
+            -only-testing:OpenSuperWhisperTests/PostProcessCommandTests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            OTHER_CODE_SIGN_FLAGS="--entitlements OpenSuperWhisper/OpenSuperWhisper.entitlements" \
+            | tail -80
+
+      - name: Build Release app (ad-hoc signed)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -scheme OpenSuperWhisper \
+            -configuration Release \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath build \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+            build | tail -40
+          codesign --verify --deep --verbose=2 build/Build/Products/Release/OpenSuperWhisper.app
+          codesign -d --entitlements - build/Build/Products/Release/OpenSuperWhisper.app
+
+      - name: Zip app
+        run: ditto -c -k --keepParent build/Build/Products/Release/OpenSuperWhisper.app OpenSuperWhisper-post-process.zip
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenSuperWhisper-post-process
+          path: OpenSuperWhisper-post-process.zip
+          retention-days: 30

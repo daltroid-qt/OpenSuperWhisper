@@ -277,7 +277,10 @@ class IndicatorViewModel: ObservableObject {
 
                     try Task.checkCancellation()
                     guard self.decodingSessionID == sessionID else { throw CancellationError() }
-                    insertText(text)
+                    let output = await PostProcessCommand.apply(to: text)
+                    try Task.checkCancellation()
+                    guard self.decodingSessionID == sessionID else { throw CancellationError() }
+                    insertText(output)
                     print("Transcription result: \(text)")
                 }
             } catch is CancellationError {

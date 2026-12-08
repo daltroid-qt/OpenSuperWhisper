@@ -120,6 +120,15 @@ final class AppPreferences {
     @UserDefault(key: "addSpaceAfterSentence", defaultValue: true)
     var addSpaceAfterSentence: Bool
 
+    // Post-process command: transcript on stdin, pasted text on stdout.
+    // No UI; set with `defaults write`. See PostProcessCommand.swift.
+    @UserDefault(key: "postProcessCommand", defaultValue: "")
+    var postProcessCommand: String
+
+    // Seconds; 0 means PostProcessCommand.defaultTimeout.
+    @UserDefault(key: "postProcessTimeout", defaultValue: 0.0)
+    var postProcessTimeout: Double
+
     // Clipboard settings
     @UserDefault(key: "autoCopyToClipboard", defaultValue: false)
     var autoCopyToClipboard: Bool
