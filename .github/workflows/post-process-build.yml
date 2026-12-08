@@ -49,7 +49,6 @@ jobs:
             -skipPackagePluginValidation -skipMacroValidation \
             -only-testing:OpenSuperWhisperTests/PostProcessCommandTests \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            OTHER_CODE_SIGN_FLAGS="--entitlements OpenSuperWhisper/OpenSuperWhisper.entitlements" \
             | tail -80
 
       - name: Build Release app (ad-hoc signed)
